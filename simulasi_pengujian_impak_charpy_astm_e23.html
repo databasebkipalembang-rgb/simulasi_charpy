@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Pengujian Impak Charpy (ASTM E23)</title>
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1120;
+            color: #e2e8f0;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Kustomisasi Slider Suhu */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 8px;
+            border-radius: 9999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #f8fafc;
+            border: 3px solid #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+        .temp-gradient {
+            background: linear-gradient(90deg, #0284c7 0%, #38bdf8 30%, #94a3b8 50%, #fb923c 75%, #ea580c 100%);
+        }
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        /* Gaya Cetak Laporan Formal (Print / PDF) */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #0f172a !important;
+                font-size: 11pt;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .print-card {
+                background: #ffffff !important;
+                border: 1px solid #cbd5e1 !important;
+                box-shadow: none !important;
+                color: #0f172a !important;
+                break-inside: avoid;
+                margin-bottom: 14px;
+            }
+            .print-card h2, .print-card p, .print-card td, .print-card th, .print-card span {
+                color: #0f172a !important;
+            }
+            table {
+                border-collapse: collapse !important;
+                width: 100% !important;
+            }
+            th, td {
+                border: 1px solid #94a3b8 !important;
+                padding: 6px 8px !important;
+            }
+            thead {
+                background: #f1f5f9 !important;
+            }
+            textarea#studentNotes {
+                background: #ffffff !important;
+                color: #0f172a !important;
+                border: 1px solid #cbd5e1 !important;
+                min-height: 90px;
+            }
+            main {
+                display: block !important;
+                padding: 0 !important;
+                max-width: 100% !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Kop Laporan Khusus Cetak (Print/PDF Only) -->
+    <div id="printHeader" class="hidden print-only border-b-2 border-slate-900 pb-4 mb-6">
+        <div class="text-center">
+            <h1 class="text-xl font-bold uppercase tracking-wide text-slate-900">Laporan Praktikum Pengujian Material</h1>
+            <p class="text-sm font-semibold text-slate-700 mt-0.5">Uji Impak Charpy (Charpy Impact Test) — Standar ASTM E23</p>
+            <p class="text-xs text-slate-500 mt-0.5">Laboratorium Metalurgi &amp; Pengujian Material Virtual</p>
+        </div>
+        <div class="grid grid-cols-2 gap-x-8 gap-y-1.5 mt-4 text-xs border border-slate-300 rounded-lg p-3 bg-slate-50">
+            <div><span class="font-semibold">Nama Mahasiswa:</span> <span id="printNama">-</span></div>
+            <div><span class="font-semibold">NIM:</span> <span id="printNim">-</span></div>
+            <div><span class="font-semibold">Kelas / Kelompok:</span> <span id="printKelompok">-</span></div>
+            <div><span class="font-semibold">Tanggal Praktikum:</span> <span id="printTanggal">-</span></div>
+            <div class="col-span-2"><span class="font-semibold">Asisten / Dosen Pengampu:</span> <span id="printDosen">-</span></div>
+        </div>
+    </div>
+
+    <!-- Header Utama -->
+    <header class="no-print bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/20 border border-sky-400/30">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v10m0 0l4 4m-4-4l-4 4M5 20h14"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                        Simulasi Uji Impak Charpy
+                        <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-400 border border-sky-500/30">ASTM E23</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">Laboratorium Pengujian Material Virtual &amp; Analisis Transisi Ulet-Getas (DBTT)</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <!-- Badge Status Praktikan Aktif -->
+                <span id="studentHeaderBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 border border-amber-500/30 text-amber-300">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    <span id="studentHeaderText">Praktikan: Belum diisi</span>
+                </span>
+                <span id="statusBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 border border-slate-700 text-sky-400">
+                    <span id="statusDot" class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+                    <span id="statusText">Siap Diuji</span>
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama: Tata Letak 2 Kolom Responsif -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- ==================== KOLOM KIRI: IDENTITAS, VISUALISASI & KONTROL ==================== -->
+        <section class="no-print lg:col-span-6 flex flex-col gap-6">
+
+            <!-- Kartu Identitas Mahasiswa / Praktikan -->
+            <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl p-4 sm:p-5 flex flex-col gap-3.5">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-2.5">
+                    <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span>
+                        Identitas Mahasiswa / Log Praktikum
+                    </h2>
+                    <span class="text-[11px] text-slate-400 flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        Tersimpan otomatis
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="flex flex-col gap-1">
+                        <label for="inputNama" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Nama Lengkap <span class="text-rose-400">*</span></label>
+                        <input type="text" id="inputNama" placeholder="Contoh: Budi Santoso" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500/60 focus:border-sky-500 transition">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="inputNim" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">NIM <span class="text-rose-400">*</span></label>
+                        <input type="text" id="inputNim" placeholder="Contoh: 21040123140001" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500/60 focus:border-sky-500 transition">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="inputKelompok" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Kelas / Kelompok</label>
+                        <input type="text" id="inputKelompok" placeholder="Contoh: Mesin A / Kel. 03" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500/60 focus:border-sky-500 transition">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="inputTanggal" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Tanggal Praktikum</label>
+                        <input type="date" id="inputTanggal" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500/60 focus:border-sky-500 transition">
+                    </div>
+                    <div class="sm:col-span-2 flex flex-col gap-1">
+                        <label for="inputDosen" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Asisten / Dosen Pengampu <span class="text-slate-500 font-normal normal-case">(opsional)</span></label>
+                        <input type="text" id="inputDosen" placeholder="Contoh: Dr. Eng. Ahmad Fauzi / Asisten Lab Material" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500/60 focus:border-sky-500 transition">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kartu Visualisasi Mesin Uji Charpy -->
+            <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl overflow-hidden flex flex-col">
+                <div class="px-4 py-3 border-b border-slate-700/80 flex items-center justify-between bg-slate-900/50">
+                    <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-sm bg-sky-400"></span>
+                        Visualisasi Mesin Uji Charpy (Tampak Samping)
+                    </h2>
+                    <div class="flex items-center gap-3 text-[11px] font-mono text-slate-400">
+                        <span>α = <strong id="hudAlpha" class="text-sky-400">140°</strong></span>
+                        <span>β = <strong id="hudBeta" class="text-amber-400">--°</strong></span>
+                    </div>
+                </div>
+                <div id="charpyCanvasWrapper" class="canvas-container bg-slate-950/90 h-[340px] sm:h-[400px]">
+                    <canvas id="charpyCanvas" class="block w-full h-full"></canvas>
+                </div>
+            </div>
+
+            <!-- Kartu Panel Kontrol & Parameter Input -->
+            <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl p-5 flex flex-col gap-5">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                    <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-sm bg-orange-400"></span>
+                        Panel Kontrol &amp; Parameter Pengujian
+                    </h2>
+                    <span class="text-xs text-slate-400">V-Notch 45°, 10×10×55 mm</span>
+                </div>
+
+                <!-- Pilihan Material & Suhu -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="flex flex-col gap-1.5">
+                        <label for="materialSelect" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Material Spesimen</label>
+                        <select id="materialSelect" class="bg-slate-900 border border-slate-700 text-slate-100 text-sm rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-500/60 focus:border-sky-500 transition">
+                            <option value="a36">Baja Karbon Rendah (A36)</option>
+                            <option value="aisi1080">Baja Karbon Tinggi (AISI 1080)</option>
+                            <option value="al6061">Aluminium 6061-T6</option>
+                            <option value="ss304">Baja Tahan Karat (SS 304)</option>
+                            <option value="pmma">Polimer (PMMA / Akrilik)</option>
+                        </select>
+                        <p id="materialDesc" class="text-[11px] text-slate-400 leading-relaxed mt-0.5">
+                            Struktur BCC — menunjukkan transisi ulet-getas (DBTT) tajam di sekitar 0°C.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex items-center justify-between">
+                            <label for="tempSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Suhu Pengujian</label>
+                            <span id="tempDisplay" class="font-mono text-sm font-bold px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-emerald-400">+25°C</span>
+                        </div>
+                        <input type="range" id="tempSlider" min="-100" max="100" step="5" value="25" class="w-full temp-gradient mt-2">
+                        <div class="flex justify-between text-[11px] font-mono text-slate-500 mt-1">
+                            <span class="text-sky-400">-100°C (Dingin)</span>
+                            <span>0°C</span>
+                            <span class="text-orange-400">+100°C (Panas)</span>
+                        </div>
+                        <!-- Tombol Preset Suhu Cepat -->
+                        <div class="flex items-center gap-1.5 mt-1.5">
+                            <span class="text-[10px] text-slate-500 mr-0.5">Preset:</span>
+                            <button type="button" data-temp="-80" class="temp-preset-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-900 hover:bg-sky-500/20 text-sky-300 border border-slate-700 hover:border-sky-500/40 transition">-80°C</button>
+                            <button type="button" data-temp="0" class="temp-preset-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-900 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">0°C</button>
+                            <button type="button" data-temp="25" class="temp-preset-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-900 hover:bg-emerald-500/20 text-emerald-300 border border-slate-700 hover:border-emerald-500/40 transition">25°C</button>
+                            <button type="button" data-temp="80" class="temp-preset-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-900 hover:bg-orange-500/20 text-orange-300 border border-slate-700 hover:border-orange-500/40 transition">+80°C</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Parameter Mesin (Kunci Standar ASTM E23) -->
+                <div class="bg-slate-900/60 border border-slate-700/70 rounded-xl p-3.5 flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-slate-300">Parameter Mesin Uji</span>
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" id="lockParams" checked class="w-3.5 h-3.5 rounded bg-slate-800 border-slate-600 text-sky-500">
+                            <span class="text-xs text-slate-400">Kunci Standar ASTM E23</span>
+                        </label>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="flex flex-col gap-1">
+                            <label for="paramMass" class="text-[11px] text-slate-400">Massa Palu m (kg)</label>
+                            <input type="number" id="paramMass" value="20" min="5" max="50" step="1" disabled class="machine-param bg-slate-800 disabled:opacity-60 border border-slate-700 text-slate-100 font-mono text-xs rounded-lg px-2.5 py-1.5">
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <label for="paramLength" class="text-[11px] text-slate-400">Lengan L (m)</label>
+                            <input type="number" id="paramLength" value="0.8" min="0.4" max="1.5" step="0.05" disabled class="machine-param bg-slate-800 disabled:opacity-60 border border-slate-700 text-slate-100 font-mono text-xs rounded-lg px-2.5 py-1.5">
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <label for="paramAlpha" class="text-[11px] text-slate-400">Sudut Awal α (°)</label>
+                            <input type="number" id="paramAlpha" value="140" min="90" max="160" step="5" disabled class="machine-param bg-slate-800 disabled:opacity-60 border border-slate-700 text-slate-100 font-mono text-xs rounded-lg px-2.5 py-1.5">
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <label for="paramArea" class="text-[11px] text-slate-400">Luas Takik A (mm²)</label>
+                            <input type="number" id="paramArea" value="80" min="20" max="150" step="5" disabled class="machine-param bg-slate-800 disabled:opacity-60 border border-slate-700 text-slate-100 font-mono text-xs rounded-lg px-2.5 py-1.5">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Utama -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button id="btnRelease" class="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 active:scale-[0.98] text-slate-950 font-bold text-sm py-3 px-4 rounded-xl shadow-lg shadow-orange-500/20 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        Lepas Bandul (Uji)
+                    </button>
+                    <button id="btnReset" class="bg-slate-700 hover:bg-slate-600 active:scale-[0.98] text-slate-100 font-semibold text-sm py-3 px-4 rounded-xl border border-slate-600 transition flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        Reset
+                    </button>
+                    <button id="btnSave" disabled class="bg-sky-600 hover:bg-sky-500 active:scale-[0.98] disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 disabled:cursor-not-allowed text-white font-semibold text-sm py-3 px-4 rounded-xl border border-sky-400/30 shadow-lg shadow-sky-500/15 transition flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                        Simpan ke Tabel Data
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== KOLOM KANAN: HASIL, PENAMPANG, GRAFIK, TABEL & CATATAN ==================== -->
+        <section class="lg:col-span-6 flex flex-col gap-6">
+
+            <!-- Baris Atas: Hasil Perhitungan Real-Time + Visualisasi Penampang Patahan -->
+            <div class="no-print grid grid-cols-1 xl:grid-cols-12 gap-6">
+
+                <!-- Kartu Perhitungan Fisika Real-Time -->
+                <div class="xl:col-span-7 bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl p-5 flex flex-col gap-4">
+                    <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                        <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span>
+                            Hasil Perhitungan Real-Time
+                        </h2>
+                        <span id="fractureBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700 text-slate-300">Menunggu Uji</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-slate-900/70 border border-slate-700/60 rounded-xl p-3">
+                            <p class="text-[11px] text-slate-400">Energi Awal (E₁)</p>
+                            <p id="resE1" class="font-mono text-lg font-bold text-slate-100 mt-0.5">-- J</p>
+                            <p class="text-[10px] font-mono text-slate-500 mt-0.5">m·g·L·(1 - cos α)</p>
+                        </div>
+                        <div class="bg-slate-900/70 border border-slate-700/60 rounded-xl p-3">
+                            <p class="text-[11px] text-slate-400">Energi Akhir (E₂)</p>
+                            <p id="resE2" class="font-mono text-lg font-bold text-slate-100 mt-0.5">-- J</p>
+                            <p class="text-[10px] font-mono text-slate-500 mt-0.5">m·g·L·(1 - cos β)</p>
+                        </div>
+                        <div class="bg-sky-950/50 border border-sky-500/30 rounded-xl p-3">
+                            <p class="text-[11px] text-sky-300 font-medium">Energi Serap (E = E₁ - E₂)</p>
+                            <p id="resE" class="font-mono text-xl font-bold text-sky-400 mt-0.5">-- J</p>
+                            <p class="text-[10px] text-slate-400 mt-0.5">Impact Energy</p>
+                        </div>
+                        <div class="bg-orange-950/40 border border-orange-500/30 rounded-xl p-3">
+                            <p class="text-[11px] text-orange-300 font-medium">Harga Impak (HI = E / A)</p>
+                            <p id="resHI" class="font-mono text-xl font-bold text-orange-400 mt-0.5">-- J/mm²</p>
+                            <p class="text-[10px] text-slate-400 mt-0.5">Impact Strength</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-xl px-3.5 py-2.5 text-xs">
+                        <span class="text-slate-400">Sudut Ayunan Akhir (β):</span>
+                        <span id="resBeta" class="font-mono font-bold text-amber-400 text-sm">-- °</span>
+                    </div>
+                </div>
+
+                <!-- Kartu Indikator Penampang Patahan -->
+                <div class="xl:col-span-5 bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl p-5 flex flex-col gap-3">
+                    <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                        <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span>
+                            Penampang Patahan
+                        </h2>
+                        <span class="text-[11px] font-mono text-slate-400">10×10 mm</span>
+                    </div>
+                    <div class="flex-1 flex flex-col items-center justify-center bg-slate-950/80 rounded-xl border border-slate-700/70 p-3">
+                        <canvas id="fractureCanvas" width="180" height="180" class="w-[150px] h-[150px] rounded-lg"></canvas>
+                        <p id="fractureDesc" class="text-[11px] text-center text-slate-400 mt-2.5 leading-snug">
+                            Tekan "Lepas Bandul" untuk mengamati morfologi permukaan patahan.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kartu Grafik Interaktif DBTT (Chart.js) -->
+            <div class="print-card bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl p-5 flex flex-col gap-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
+                    <div>
+                        <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                            <span class="no-print w-2.5 h-2.5 rounded-sm bg-sky-400"></span>
+                            Grafik Kurva Transisi Ulet-Getas (DBTT)
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Energi Serap (Joule) vs Suhu Pengujian (°C)</p>
+                    </div>
+                    <label class="no-print inline-flex items-center gap-2 cursor-pointer select-none bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-700">
+                        <input type="checkbox" id="toggleTheoretical" checked class="w-3.5 h-3.5 rounded bg-slate-800 border-slate-600 text-sky-500">
+                        <span class="text-xs text-slate-300">Kurva Referensi Teoritis</span>
+                    </label>
+                </div>
+
+                <div class="relative h-[260px] w-full">
+                    <canvas id="dbttChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Kartu Tabel Riwayat Uji -->
+            <div class="print-card bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl overflow-hidden flex flex-col">
+                <div class="p-4 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                            <span class="no-print w-2.5 h-2.5 rounded-sm bg-amber-400"></span>
+                            Tabel Riwayat Pengujian
+                        </h2>
+                        <p id="historyCount" class="text-xs text-slate-400 mt-0.5">0 data tersimpan</p>
+                    </div>
+                    <div class="no-print flex flex-wrap items-center gap-2">
+                        <button id="btnPrintReport" class="bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                            Cetak Laporan (PDF)
+                        </button>
+                        <button id="btnExportCSV" disabled class="bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-300 border border-emerald-500/30 text-xs font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                            Ekspor CSV
+                        </button>
+                        <button id="btnClearData" disabled class="bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-rose-300 border border-rose-500/30 text-xs font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            Hapus Semua
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto max-h-[280px] print:max-h-none">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-900/90 text-slate-400 uppercase font-semibold sticky top-0 z-10">
+                            <tr>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80">No</th>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80">Praktikan</th>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80">Material</th>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80 text-right">Suhu (°C)</th>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80 text-right">β (°)</th>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80 text-right">E (J)</th>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80 text-right">HI (J/mm²)</th>
+                                <th class="py-2.5 px-2.5 border-b border-slate-700/80 text-center">Patahan</th>
+                                <th class="no-print py-2.5 px-2 border-b border-slate-700/80 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody" class="divide-y divide-slate-700/50 text-slate-200 font-mono">
+                            <tr id="emptyRow">
+                                <td colspan="9" class="py-8 text-center text-slate-500 font-sans">
+                                    Belum ada data pengujian. Jalankan simulasi lalu klik <strong>"Simpan ke Tabel Data"</strong>.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Kartu Catatan Analisis & Kesimpulan Mahasiswa -->
+            <div class="print-card bg-slate-800/80 border border-slate-700/80 rounded-2xl shadow-xl p-5 flex flex-col gap-3">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-2.5">
+                    <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                        <span class="no-print w-2.5 h-2.5 rounded-sm bg-violet-400"></span>
+                        Catatan Analisis &amp; Kesimpulan Mahasiswa
+                    </h2>
+                    <span class="no-print text-[11px] text-slate-400">Disertakan dalam CSV &amp; Cetak PDF</span>
+                </div>
+                <textarea id="studentNotes" rows="4" placeholder="Tuliskan pengamatan visual penampang patahan (getas/transisi/ulet), perbandingan energi serap antar suhu, serta kesimpulan kurva DBTT dari material yang diuji..." class="w-full bg-slate-900 border border-slate-700 text-slate-100 text-xs leading-relaxed rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-sky-500/60 focus:border-sky-500 transition resize-y"></textarea>
+            </div>
+
+            <!-- Kolom Tanda Tangan Khusus Cetak (Print/PDF Only) -->
+            <div class="hidden print-only mt-8 pt-4">
+                <div class="grid grid-cols-2 gap-12 text-center text-xs text-slate-800">
+                    <div>
+                        <p>Mengetahui,</p>
+                        <p class="font-semibold mt-0.5">Asisten / Dosen Pengampu</p>
+                        <div class="h-16"></div>
+                        <p id="printSignDosen" class="font-semibold underline">( ........................................ )</p>
+                    </div>
+                    <div>
+                        <p id="printSignDate">Tanggal: -</p>
+                        <p class="font-semibold mt-0.5">Praktikan / Mahasiswa</p>
+                        <div class="h-16"></div>
+                        <p id="printSignNama" class="font-semibold underline">( ........................................ )</p>
+                        <p id="printSignNim" class="text-[11px] text-slate-600 mt-0.5"></p>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- Script Utama Simulasi -->
+    <script>
+        (() => {
+            // =========================================================================
+            // 1. KONSTANTA & DEFINISI MATERIAL (ASTM E23)
+            // =========================================================================
+            const GRAVITY = 9.81; // m/s^2
+            const STORAGE_KEY = 'charpy_lab_praktikum_v1';
+
+            const MATERIALS = {
+                a36: {
+                    id: 'a36',
+                    name: 'Baja Karbon Rendah (A36)',
+                    shortName: 'Baja A36',
+                    color: '#38bdf8',
+                    specimenColor: '#94a3b8',
+                    desc: 'Struktur BCC — menunjukkan transisi ulet-getas (DBTT) yang tajam di sekitar 0°C.',
+                    eLow: 10,
+                    eHigh: 145,
+                    tTrans: 0,
+                    width: 24,
+                    hasDBTT: true
+                },
+                aisi1080: {
+                    id: 'aisi1080',
+                    name: 'Baja Karbon Tinggi (AISI 1080)',
+                    shortName: 'AISI 1080',
+                    color: '#f97316',
+                    specimenColor: '#64748b',
+                    desc: 'Kadar karbon tinggi (~0.8% C) — keras namun relatif getas dengan transisi landai dan energi serap rendah.',
+                    eLow: 5,
+                    eHigh: 32,
+                    tTrans: 45,
+                    width: 40,
+                    hasDBTT: true
+                },
+                al6061: {
+                    id: 'al6061',
+                    name: 'Aluminium 6061-T6',
+                    shortName: 'Al 6061',
+                    color: '#a855f7',
+                    specimenColor: '#cbd5e1',
+                    desc: 'Struktur FCC — tidak mengalami transisi DBTT tajam; ketangguhan impak stabil di suhu rendah.',
+                    eLow: 22,
+                    eHigh: 34,
+                    tTrans: -20,
+                    width: 90,
+                    hasDBTT: false
+                },
+                ss304: {
+                    id: 'ss304',
+                    name: 'Baja Tahan Karat (SS 304)',
+                    shortName: 'SS 304',
+                    color: '#10b981',
+                    specimenColor: '#e2e8f0',
+                    desc: 'Austenitik FCC — sangat ulet bahkan pada suhu kriogenik (-100°C), tanpa transisi getas.',
+                    eLow: 135,
+                    eHigh: 178,
+                    tTrans: -60,
+                    width: 110,
+                    hasDBTT: false
+                },
+                pmma: {
+                    id: 'pmma',
+                    name: 'Polimer (PMMA / Akrilik)',
+                    shortName: 'PMMA',
+                    color: '#ec4899',
+                    specimenColor: '#e0f2fe',
+                    desc: 'Polimer amorf — sangat getas pada suhu ruang dan di bawah Tg, sedikit melunak mendekati +100°C.',
+                    eLow: 1.5,
+                    eHigh: 14,
+                    tTrans: 85,
+                    width: 22,
+                    hasDBTT: true
+                }
+            };
+
+            // =========================================================================
+            // 2. STATE APLIKASI
+            // =========================================================================
+            const state = {
+                materialId: 'a36',
+                temp: 25,
+                mass: 20,      // kg
+                length: 0.8,   // m
+                alphaDeg: 140, // derajat
+                area: 80,      // mm^2
+
+                // Status Simulasi & Animasi
+                phase: 'ready', // 'ready' | 'swing_down' | 'swing_up' | 'done'
+                currentAngleDeg: -140, // negatif = kiri (awal), 0 = bawah (tumbukan), positif = kanan (akhir)
+                targetBetaDeg: 0,
+                dragPointerDeg: 0,
+                animStartTime: 0,
+                animDurationDown: 620,
+                animDurationUp: 540,
+                rafId: null,
+
+                // Pecahan Spesimen
+                specimenBroken: false,
+                specimenFragments: [],
+                impactFlash: 0,
+
+                // Hasil Uji Terakhir
+                lastResult: null,
+                resultSaved: false,
+
+                // Identitas Mahasiswa & Catatan Praktikum
+                student: {
+                    nama: '',
+                    nim: '',
+                    kelompok: '',
+                    dosen: '',
+                    tanggal: new Date().toISOString().slice(0, 10)
+                },
+                notes: '',
+
+                // Riwayat Data
+                history: []
+            };
+
+            // =========================================================================
+            // 3. REFERENSI ELEMEN DOM
+            // =========================================================================
+            const el = {
+                charpyCanvas: document.getElementById('charpyCanvas'),
+                charpyWrapper: document.getElementById('charpyCanvasWrapper'),
+                fractureCanvas: document.getElementById('fractureCanvas'),
+                dbttChart: document.getElementById('dbttChart'),
+
+                studentHeaderBadge: document.getElementById('studentHeaderBadge'),
+                studentHeaderText: document.getElementById('studentHeaderText'),
+                inputNama: document.getElementById('inputNama'),
+                inputNim: document.getElementById('inputNim'),
+                inputKelompok: document.getElementById('inputKelompok'),
+                inputDosen: document.getElementById('inputDosen'),
+                inputTanggal: document.getElementById('inputTanggal'),
+                studentNotes: document.getElementById('studentNotes'),
+
+                statusBadge: document.getElementById('statusBadge'),
+                statusDot: document.getElementById('statusDot'),
+                statusText: document.getElementById('statusText'),
+                hudAlpha: document.getElementById('hudAlpha'),
+                hudBeta: document.getElementById('hudBeta'),
+
+                materialSelect: document.getElementById('materialSelect'),
+                materialDesc: document.getElementById('materialDesc'),
+                tempSlider: document.getElementById('tempSlider'),
+                tempDisplay: document.getElementById('tempDisplay'),
+
+                lockParams: document.getElementById('lockParams'),
+                paramMass: document.getElementById('paramMass'),
+                paramLength: document.getElementById('paramLength'),
+                paramAlpha: document.getElementById('paramAlpha'),
+                paramArea: document.getElementById('paramArea'),
+
+                btnRelease: document.getElementById('btnRelease'),
+                btnReset: document.getElementById('btnReset'),
+                btnSave: document.getElementById('btnSave'),
+
+                fractureBadge: document.getElementById('fractureBadge'),
+                fractureDesc: document.getElementById('fractureDesc'),
+                resE1: document.getElementById('resE1'),
+                resE2: document.getElementById('resE2'),
+                resE: document.getElementById('resE'),
+                resHI: document.getElementById('resHI'),
+                resBeta: document.getElementById('resBeta'),
+
+                toggleTheoretical: document.getElementById('toggleTheoretical'),
+                historyCount: document.getElementById('historyCount'),
+                historyTableBody: document.getElementById('historyTableBody'),
+                btnPrintReport: document.getElementById('btnPrintReport'),
+                btnExportCSV: document.getElementById('btnExportCSV'),
+                btnClearData: document.getElementById('btnClearData'),
+                toastContainer: document.getElementById('toastContainer')
+            };
+
+            const ctx = el.charpyCanvas.getContext('2d');
+            const fCtx = el.fractureCanvas.getContext('2d');
+
+            // =========================================================================
+            // 3B. PERSISTENSI LOCALSTORAGE & IDENTITAS MAHASISWA
+            // =========================================================================
+            function saveToStorage() {
+                try {
+                    const payload = {
+                        student: state.student,
+                        notes: state.notes,
+                        history: state.history
+                    };
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+                } catch (err) {
+                    console.warn('Gagal menyimpan ke localStorage:', err);
+                }
+            }
+
+            function loadFromStorage() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed.student) state.student = { ...state.student, ...parsed.student };
+                        if (typeof parsed.notes === 'string') state.notes = parsed.notes;
+                        if (Array.isArray(parsed.history)) state.history = parsed.history;
+                    }
+                } catch (err) {
+                    console.warn('Gagal memuat dari localStorage:', err);
+                }
+
+                el.inputNama.value = state.student.nama || '';
+                el.inputNim.value = state.student.nim || '';
+                el.inputKelompok.value = state.student.kelompok || '';
+                el.inputDosen.value = state.student.dosen || '';
+                el.inputTanggal.value = state.student.tanggal || new Date().toISOString().slice(0, 10);
+                el.studentNotes.value = state.notes || '';
+                updateStudentBadge();
+            }
+
+            function updateStudentBadge() {
+                const { nama, nim, kelompok } = state.student;
+                if (nama.trim() && nim.trim()) {
+                    const kelStr = kelompok.trim() ? ` - ${kelompok.trim()}` : '';
+                    el.studentHeaderText.textContent = `Praktikan: ${nama.trim()} (${nim.trim()})${kelStr}`;
+                    el.studentHeaderBadge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
+                } else {
+                    el.studentHeaderText.textContent = 'Praktikan: Belum diisi';
+                    el.studentHeaderBadge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 border border-amber-500/30 text-amber-300';
+                }
+            }
+
+            function syncPrintFields() {
+                const { nama, nim, kelompok, dosen, tanggal } = state.student;
+                document.getElementById('printNama').textContent = nama.trim() || '-';
+                document.getElementById('printNim').textContent = nim.trim() || '-';
+                document.getElementById('printKelompok').textContent = kelompok.trim() || '-';
+                document.getElementById('printTanggal').textContent = tanggal || '-';
+                document.getElementById('printDosen').textContent = dosen.trim() || '-';
+
+                document.getElementById('printSignDosen').textContent = dosen.trim() || '( ........................................ )';
+                document.getElementById('printSignNama').textContent = nama.trim() || '( ........................................ )';
+                document.getElementById('printSignNim').textContent = nim.trim() ? `NIM. ${nim.trim()}` : '';
+                document.getElementById('printSignDate').textContent = `Tanggal: ${tanggal || '-'}`;
+            }
+
+            // =========================================================================
+            // 4. UTILITAS & MODEL FISIKA MATERIAL
+            // =========================================================================
+            function degToRad(deg) {
+                return (deg * Math.PI) / 180;
+            }
+
+            function radToDeg(rad) {
+                return (rad * 180) / Math.PI;
+            }
+
+            function showToast(message, type = 'info') {
+                const colors = {
+                    info: 'bg-slate-800 border-sky-500/50 text-sky-200',
+                    success: 'bg-slate-800 border-emerald-500/50 text-emerald-200',
+                    warning: 'bg-slate-800 border-amber-500/50 text-amber-200'
+                };
+                const toast = document.createElement('div');
+                toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+                toast.textContent = message;
+                el.toastContainer.appendChild(toast);
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(8px)';
+                    setTimeout(() => toast.remove(), 300);
+                }, 2800);
+            }
+
+            function setStatus(text, colorClass, dotClass, pulse = false) {
+                el.statusText.textContent = text;
+                el.statusBadge.className = `inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 border border-slate-700 ${colorClass}`;
+                el.statusDot.className = `w-2 h-2 rounded-full ${dotClass} ${pulse ? 'animate-pulse' : ''}`;
+            }
+
+            /**
+             * Menghitung energi serap teoritis (Joule) berdasarkan kurva DBTT material pada suhu T (°C).
+             */
+            function getTheoreticalEnergy(materialId, tempC) {
+                const mat = MATERIALS[materialId];
+                const mid = (mat.eLow + mat.eHigh) / 2;
+                const amp = (mat.eHigh - mat.eLow) / 2;
+                const val = mid + amp * Math.tanh((tempC - mat.tTrans) / mat.width);
+                return Math.max(0.5, val);
+            }
+
+            /**
+             * Menghitung fraksi keuletan (0 = sangat getas, 1 = sangat ulet) untuk visualisasi patahan.
+             */
+            function getDuctilityRatio(materialId, tempC) {
+                const mat = MATERIALS[materialId];
+                if (materialId === 'ss304') return 0.92;
+                if (materialId === 'al6061') return 0.55 + 0.15 * Math.tanh((tempC + 20) / 80);
+                if (materialId === 'pmma') return Math.max(0.03, 0.05 + 0.25 * (0.5 + 0.5 * Math.tanh((tempC - 85) / 22)));
+                if (materialId === 'aisi1080') return 0.08 + 0.35 * (0.5 + 0.5 * Math.tanh((tempC - 45) / 40));
+                return 0.5 + 0.5 * Math.tanh((tempC - mat.tTrans) / mat.width);
+            }
+
+            /**
+             * Menjalankan perhitungan fisika uji impak Charpy sesuai ASTM E23.
+             */
+            function computeCharpyPhysics() {
+                const mat = MATERIALS[state.materialId];
+                const m = state.mass;
+                const L = state.length;
+                const alphaRad = degToRad(state.alphaDeg);
+                const A = state.area;
+
+                // Energi Awal E1 = m * g * L * (1 - cos α)
+                const E1 = m * GRAVITY * L * (1 - Math.cos(alphaRad));
+
+                // Energi serap spesimen (dengan variasi eksperimental ringan ±2.5%)
+                const baseE = getTheoreticalEnergy(state.materialId, state.temp);
+                const noise = 1 + (Math.random() - 0.5) * 0.05;
+                let requiredE = baseE * noise;
+
+                // Skala dengan luas penampang relatif terhadap standar 80 mm^2
+                requiredE = requiredE * (A / 80);
+
+                let E = requiredE;
+                let E2 = E1 - E;
+                let notBroken = false;
+
+                if (E2 <= 0) {
+                    E2 = 0;
+                    E = E1;
+                    notBroken = true;
+                }
+
+                // Menghitung sudut akhir β dari E2 = m * g * L * (1 - cos β)
+                const cosBeta = Math.max(-1, Math.min(1, 1 - E2 / (m * GRAVITY * L)));
+                const betaDeg = radToDeg(Math.acos(cosBeta));
+                const HI = E / A;
+
+                const ductility = getDuctilityRatio(state.materialId, state.temp);
+                let fractureType = 'Transisi';
+                if (notBroken) {
+                    fractureType = 'Tidak Patah';
+                } else if (ductility < 0.33) {
+                    fractureType = 'Getas';
+                } else if (ductility > 0.67) {
+                    fractureType = 'Ulet';
+                }
+
+                return {
+                    materialId: mat.id,
+                    materialName: mat.name,
+                    shortName: mat.shortName,
+                    temp: state.temp,
+                    alphaDeg: state.alphaDeg,
+                    betaDeg,
+                    E1,
+                    E2,
+                    E,
+                    HI,
+                    ductility,
+                    fractureType,
+                    notBroken
+                };
+            }
+
+            // =========================================================================
+            // 5. VISUALISASI MESIN CHARPY (HTML5 CANVAS HiDPI)
+            // =========================================================================
+            function resizeCharpyCanvas() {
+                const rect = el.charpyWrapper.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                el.charpyCanvas.width = Math.max(300, Math.floor(rect.width * dpr));
+                el.charpyCanvas.height = Math.max(260, Math.floor(rect.height * dpr));
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                drawCharpyScene();
+            }
+
+            function getTempColor(tempC) {
+                if (tempC <= -40) return '#38bdf8';
+                if (tempC < 0) return '#7dd3fc';
+                if (tempC <= 40) return '#94a3b8';
+                if (tempC <= 75) return '#fb923c';
+                return '#ef4444';
+            }
+
+            function drawCharpyScene() {
+                const W = el.charpyWrapper.clientWidth || 500;
+                const H = el.charpyWrapper.clientHeight || 360;
+
+                ctx.clearRect(0, 0, W, H);
+
+                // Latar belakang grid laboratorium
+                ctx.fillStyle = '#070d19';
+                ctx.fillRect(0, 0, W, H);
+
+                ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
+                ctx.lineWidth = 1;
+                const gridStep = 28;
+                for (let x = 0; x < W; x += gridStep) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, H);
+                    ctx.stroke();
+                }
+                for (let y = 0; y < H; y += gridStep) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(W, y);
+                    ctx.stroke();
+                }
+
+                // Koordinat pivot dan skala mesin
+                const pivotX = W * 0.5;
+                const pivotY = H * 0.44;
+                const armLen = Math.min(W * 0.36, H * 0.41);
+                const baseY = pivotY + armLen + 22;
+
+                // 1. Landasan / Base Mesin
+                const baseGrad = ctx.createLinearGradient(0, baseY, 0, H);
+                baseGrad.addColorStop(0, '#334155');
+                baseGrad.addColorStop(1, '#1e293b');
+                ctx.fillStyle = baseGrad;
+                ctx.fillRect(W * 0.08, baseY, W * 0.84, 22);
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(W * 0.08, baseY, W * 0.84, 22);
+
+                // 2. Rangka Utama (Tiang A-Frame)
+                ctx.fillStyle = '#1e293b';
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(pivotX - 26, pivotY - 12);
+                ctx.lineTo(pivotX + 26, pivotY - 12);
+                ctx.lineTo(pivotX + 58, baseY);
+                ctx.lineTo(pivotX + 34, baseY);
+                ctx.lineTo(pivotX + 12, pivotY + 24);
+                ctx.lineTo(pivotX - 12, pivotY + 24);
+                ctx.lineTo(pivotX - 34, baseY);
+                ctx.lineTo(pivotX - 58, baseY);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // 3. Busur Skala Derajat (Dial Indicator)
+                const dialRadius = armLen * 0.52;
+                ctx.save();
+                ctx.translate(pivotX, pivotY);
+
+                // Lingkaran latar skala
+                ctx.beginPath();
+                ctx.arc(0, 0, dialRadius, degToRad(-70), degToRad(250));
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+                ctx.lineWidth = 14;
+                ctx.stroke();
+
+                // Garis tepi skala
+                ctx.beginPath();
+                ctx.arc(0, 0, dialRadius + 7, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(71, 85, 105, 0.6)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // Ticks derajat (-150° s/d +150° dari vertikal bawah)
+                for (let deg = -150; deg <= 150; deg += 10) {
+                    // 0° = bawah (Math.PI / 2), negatif = kiri, positif = kanan
+                    const rad = Math.PI / 2 - degToRad(deg);
+                    const isMajor = deg % 30 === 0;
+                    const rInner = dialRadius - (isMajor ? 8 : 4);
+                    const rOuter = dialRadius + 6;
+                    ctx.beginPath();
+                    ctx.moveTo(Math.cos(rad) * rInner, Math.sin(rad) * rInner);
+                    ctx.lineTo(Math.cos(rad) * rOuter, Math.sin(rad) * rOuter);
+                    ctx.strokeStyle = isMajor ? '#94a3b8' : 'rgba(148, 163, 184, 0.45)';
+                    ctx.lineWidth = isMajor ? 1.6 : 1;
+                    ctx.stroke();
+
+                    if (isMajor && Math.abs(deg) <= 150) {
+                        const rText = dialRadius - 19;
+                        ctx.fillStyle = deg < 0 ? '#38bdf8' : (deg > 0 ? '#fbbf24' : '#e2e8f0');
+                        ctx.font = '600 9px "JetBrains Mono", monospace';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(`${Math.abs(deg)}°`, Math.cos(rad) * rText, Math.sin(rad) * rText);
+                    }
+                }
+
+                // Garis referensi sudut awal α (kiri)
+                const alphaRadCanvas = Math.PI / 2 - degToRad(-state.alphaDeg);
+                ctx.beginPath();
+                ctx.setLineDash([4, 4]);
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(alphaRadCanvas) * (armLen * 0.92), Math.sin(alphaRadCanvas) * (armLen * 0.92));
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Jarum pasif (Drag Pointer) untuk sudut akhir β
+                if (state.dragPointerDeg > 0.5) {
+                    const betaRadCanvas = Math.PI / 2 - degToRad(state.dragPointerDeg);
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(Math.cos(betaRadCanvas) * (dialRadius + 10), Math.sin(betaRadCanvas) * (dialRadius + 10));
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(Math.cos(betaRadCanvas) * (dialRadius + 10), Math.sin(betaRadCanvas) * (dialRadius + 10), 3.5, 0, Math.PI * 2);
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.fill();
+                }
+
+                // Jarum penunjuk aktif (mengikuti lengan bandul)
+                const currRadCanvas = Math.PI / 2 - degToRad(state.currentAngleDeg);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(currRadCanvas) * (dialRadius + 4), Math.sin(currRadCanvas) * (dialRadius + 4));
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.restore();
+
+                // 4. Tumpuan Spesimen (Anvil) di titik terendah
+                const anvilY = pivotY + armLen + 2;
+                ctx.fillStyle = '#475569';
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.2;
+                // Blok anvil kiri & kanan
+                ctx.fillRect(pivotX - 18, anvilY - 4, 10, baseY - anvilY + 4);
+                ctx.strokeRect(pivotX - 18, anvilY - 4, 10, baseY - anvilY + 4);
+                ctx.fillRect(pivotX + 8, anvilY - 4, 10, baseY - anvilY + 4);
+                ctx.strokeRect(pivotX + 8, anvilY - 4, 10, baseY - anvilY + 4);
+
+                // 5. Spesimen Uji Bertakik V (V-Notch)
+                const mat = MATERIALS[state.materialId];
+                const tempAura = getTempColor(state.temp);
+
+                if (!state.specimenBroken) {
+                    ctx.save();
+                    // Efek glow suhu di sekitar spesimen
+                    ctx.shadowColor = tempAura;
+                    ctx.shadowBlur = Math.abs(state.temp - 25) > 20 ? 12 : 4;
+
+                    // Batang spesimen vertikal-miring tampak samping
+                    const specX = pivotX - 5;
+                    const specY = anvilY - 18;
+                    const specW = 10;
+                    const specH = 22;
+
+                    ctx.fillStyle = mat.specimenColor;
+                    ctx.strokeStyle = tempAura;
+                    ctx.lineWidth = 1.4;
+
+                    ctx.beginPath();
+                    ctx.moveTo(specX, specY);
+                    ctx.lineTo(specX + specW, specY);
+                    // Takik V di sisi kanan (membelakangi arah hantaman dari kiri)
+                    ctx.lineTo(specX + specW, specY + specH * 0.4);
+                    ctx.lineTo(specX + specW - 3.5, specY + specH * 0.5);
+                    ctx.lineTo(specX + specW, specY + specH * 0.6);
+                    ctx.lineTo(specX + specW, specY + specH);
+                    ctx.lineTo(specX, specY + specH);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                } else {
+                    // Gambar pecahan spesimen yang terpental
+                    state.specimenFragments.forEach(frag => {
+                        ctx.save();
+                        ctx.translate(frag.x, frag.y);
+                        ctx.rotate(frag.rot);
+                        ctx.fillStyle = mat.specimenColor;
+                        ctx.strokeStyle = '#cbd5e1';
+                        ctx.lineWidth = 1;
+                        ctx.fillRect(-frag.w / 2, -frag.h / 2, frag.w, frag.h);
+                        ctx.strokeRect(-frag.w / 2, -frag.h / 2, frag.w, frag.h);
+                        ctx.restore();
+                    });
+                }
+
+                // Efek kilatan tumbukan
+                if (state.impactFlash > 0) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(pivotX, anvilY - 8, 22 * state.impactFlash, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(251, 191, 36, ${state.impactFlash * 0.7})`;
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 6. Lengan Bandul (Pendulum) & Palu (Hammer)
+                const pendRad = Math.PI / 2 - degToRad(state.currentAngleDeg);
+                const hammerX = pivotX + Math.cos(pendRad) * armLen;
+                const hammerY = pivotY + Math.sin(pendRad) * armLen;
+
+                // Batang lengan bandul
+                ctx.beginPath();
+                ctx.moveTo(pivotX, pivotY);
+                ctx.lineTo(hammerX, hammerY);
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(pivotX, pivotY);
+                ctx.lineTo(hammerX, hammerY);
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Kepala Palu (Hammer)
+                ctx.save();
+                ctx.translate(hammerX, hammerY);
+                ctx.rotate(pendRad - Math.PI / 2);
+
+                const hammerGrad = ctx.createLinearGradient(-16, -12, 16, 12);
+                hammerGrad.addColorStop(0, '#f97316');
+                hammerGrad.addColorStop(1, '#c2410c');
+                ctx.fillStyle = hammerGrad;
+                ctx.strokeStyle = '#fed7aa';
+                ctx.lineWidth = 1.5;
+
+                // Bentuk palu Charpy (C-shaped striker)
+                ctx.beginPath();
+                ctx.roundRect(-16, -12, 32, 22, 5);
+                ctx.fill();
+                ctx.stroke();
+
+                // Ujung penumbuk (striker edge) di sisi kanan
+                ctx.fillStyle = '#e2e8f0';
+                ctx.beginPath();
+                ctx.moveTo(16, -6);
+                ctx.lineTo(22, 0);
+                ctx.lineTo(16, 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.restore();
+
+                // 7. Poros Pivot Tengah
+                ctx.beginPath();
+                ctx.arc(pivotX, pivotY, 10, 0, Math.PI * 2);
+                ctx.fillStyle = '#334155';
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#38bdf8';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(pivotX, pivotY, 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fill();
+
+                // 8. Label Informasi Mini di Canvas
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+                ctx.font = '500 11px "Inter", sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(`Material: ${mat.shortName}`, 14, 22);
+                ctx.fillStyle = tempAura;
+                ctx.font = '600 11px "JetBrains Mono", monospace';
+                ctx.fillText(`Suhu: ${state.temp > 0 ? '+' : ''}${state.temp}°C`, 14, 38);
+
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+                ctx.font = '500 10px "Inter", sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText('Arah Ayunan →', W - 14, 22);
+            }
+
+            // =========================================================================
+            // 6. VISUALISASI PENAMPANG PATAHAN (FRACTURE SURFACE)
+            // =========================================================================
+            function drawFractureSurface(result) {
+                const W = el.fractureCanvas.width;
+                const H = el.fractureCanvas.height;
+                fCtx.clearRect(0, 0, W, H);
+
+                // Latar belakang gelap
+                fCtx.fillStyle = '#0f172a';
+                fCtx.fillRect(0, 0, W, H);
+
+                if (!result) {
+                    // Tampilan pratinjau utuh sebelum diuji
+                    fCtx.strokeStyle = '#334155';
+                    fCtx.setLineDash([5, 5]);
+                    fCtx.lineWidth = 2;
+                    fCtx.strokeRect(30, 30, W - 60, H - 60);
+                    fCtx.setLineDash([]);
+                    fCtx.fillStyle = '#64748b';
+                    fCtx.font = '500 12px "Inter", sans-serif';
+                    fCtx.textAlign = 'center';
+                    fCtx.fillText('Belum Ada Patahan', W / 2, H / 2);
+                    el.fractureDesc.textContent = 'Tekan "Lepas Bandul" untuk mengamati morfologi permukaan patahan.';
+                    return;
+                }
+
+                const d = result.ductility; // 0 = getas, 1 = ulet
+                const pad = 26;
+                const notchDepth = 22;
+
+                // Deformasi lateral (shear expansion) lebih besar pada patahan ulet
+                const lateralExpand = d * 12;
+
+                fCtx.save();
+
+                // Bentuk penampang spesimen 10x10 mm (sisi atas bertakik V)
+                fCtx.beginPath();
+                fCtx.moveTo(pad, pad + notchDepth);
+                fCtx.lineTo(W - pad, pad + notchDepth);
+                // Sisi kanan melengkung keluar saat ulet
+                fCtx.quadraticCurveTo(W - pad + lateralExpand, H * 0.6, W - pad + lateralExpand * 0.6, H - pad);
+                // Sisi bawah
+                fCtx.lineTo(pad - lateralExpand * 0.6, H - pad);
+                // Sisi kiri melengkung keluar saat ulet
+                fCtx.quadraticCurveTo(pad - lateralExpand, H * 0.6, pad, pad + notchDepth);
+                fCtx.closePath();
+
+                // Warna dasar permukaan patahan
+                if (result.fractureType === 'Getas') {
+                    // Permukaan rata, terang, mengkilap kristalin
+                    const grad = fCtx.createLinearGradient(pad, pad, W - pad, H - pad);
+                    grad.addColorStop(0, '#e2e8f0');
+                    grad.addColorStop(0.5, '#cbd5e1');
+                    grad.addColorStop(1, '#94a3b8');
+                    fCtx.fillStyle = grad;
+                } else if (result.fractureType === 'Ulet') {
+                    // Permukaan kusam, gelap, berserat (fibrous)
+                    const grad = fCtx.createLinearGradient(pad, pad, W - pad, H - pad);
+                    grad.addColorStop(0, '#475569');
+                    grad.addColorStop(0.5, '#334155');
+                    grad.addColorStop(1, '#1e293b');
+                    fCtx.fillStyle = grad;
+                } else {
+                    // Kombinasi ulet di tepi, kristalin di tengah
+                    const grad = fCtx.createRadialGradient(W / 2, H * 0.62, 10, W / 2, H * 0.62, 65);
+                    grad.addColorStop(0, '#cbd5e1');
+                    grad.addColorStop(0.55, '#64748b');
+                    grad.addColorStop(1, '#334155');
+                    fCtx.fillStyle = grad;
+                }
+
+                fCtx.fill();
+                fCtx.clip();
+
+                // Tekstur detail permukaan patahan
+                if (d < 0.45) {
+                    // Facet kristalin berkilau (cleavage facets)
+                    for (let i = 0; i < 110; i++) {
+                        const x = pad + Math.random() * (W - pad * 2);
+                        const y = pad + notchDepth + Math.random() * (H - pad * 2 - notchDepth);
+                        const sz = 2 + Math.random() * 5;
+                        fCtx.fillStyle = Math.random() > 0.45 ? 'rgba(255,255,255,0.65)' : 'rgba(100,116,139,0.45)';
+                        fCtx.beginPath();
+                        fCtx.moveTo(x, y);
+                        fCtx.lineTo(x + sz, y + sz * 0.4);
+                        fCtx.lineTo(x + sz * 0.3, y + sz);
+                        fCtx.closePath();
+                        fCtx.fill();
+                    }
+                }
+
+                if (d >= 0.33) {
+                    // Tekstur berserat (fibrous dimples & shear lips)
+                    const fiberCount = Math.floor(80 + d * 180);
+                    for (let i = 0; i < fiberCount; i++) {
+                        const x = pad - 10 + Math.random() * (W - pad * 2 + 20);
+                        const y = pad + notchDepth + Math.random() * (H - pad * 2 - notchDepth);
+                        fCtx.strokeStyle = Math.random() > 0.5 ? 'rgba(15, 23, 42, 0.45)' : 'rgba(148, 163, 184, 0.25)';
+                        fCtx.lineWidth = 1;
+                        fCtx.beginPath();
+                        fCtx.moveTo(x, y);
+                        fCtx.lineTo(x + (Math.random() - 0.5) * 10, y + (Math.random() - 0.5) * 6);
+                        fCtx.stroke();
+                    }
+                }
+
+                fCtx.restore();
+
+                // Outline penampang & area takik V di atas
+                fCtx.strokeStyle = '#94a3b8';
+                fCtx.lineWidth = 1.5;
+                fCtx.beginPath();
+                fCtx.moveTo(pad, pad + notchDepth);
+                fCtx.lineTo(W - pad, pad + notchDepth);
+                fCtx.quadraticCurveTo(W - pad + lateralExpand, H * 0.6, W - pad + lateralExpand * 0.6, H - pad);
+                fCtx.lineTo(pad - lateralExpand * 0.6, H - pad);
+                fCtx.quadraticCurveTo(pad - lateralExpand, H * 0.6, pad, pad + notchDepth);
+                fCtx.closePath();
+                fCtx.stroke();
+
+                // Label area V-Notch
+                fCtx.fillStyle = '#64748b';
+                fCtx.font = '600 9px "JetBrains Mono", monospace';
+                fCtx.textAlign = 'center';
+                fCtx.fillText('AREA TAKIK V (2 mm)', W / 2, pad + 14);
+
+                // Deskripsi morfologi
+                if (result.notBroken) {
+                    el.fractureDesc.textContent = 'Spesimen membengkok hebat namun tidak patah sempurna (energi serap melebihi kapasitas mesin).';
+                } else if (result.fractureType === 'Getas') {
+                    el.fractureDesc.textContent = 'Patahan Getas (Brittle): Permukaan rata, terang & berkilau kristalin, nyaris tanpa deformasi plastis.';
+                } else if (result.fractureType === 'Ulet') {
+                    el.fractureDesc.textContent = 'Patahan Ulet (Ductile): Permukaan kusam berserat (fibrous) dengan shear lips & ekspansi lateral jelas.';
+                } else {
+                    el.fractureDesc.textContent = 'Patahan Transisi (Mixed): Kombinasi zona kristalin di inti dan zona berserat (ulet) di tepi.';
+                }
+            }
+
+            // =========================================================================
+            // 7. ANIMASI FISIKA BANDUL & PECAHAN SPESIMEN
+            // =========================================================================
+            function spawnFragments(result) {
+                const W = el.charpyWrapper.clientWidth || 500;
+                const H = el.charpyWrapper.clientHeight || 360;
+                const pivotX = W * 0.5;
+                const pivotY = H * 0.44;
+                const armLen = Math.min(W * 0.36, H * 0.41);
+                const anvilY = pivotY + armLen + 2;
+
+                // Kecepatan terpental berbeda antara patahan getas vs ulet
+                const speedFactor = result.fractureType === 'Getas' ? 1.45 : (result.fractureType === 'Ulet' ? 0.65 : 1.0);
+
+                state.specimenFragments = [
+                    {
+                        x: pivotX + 2,
+                        y: anvilY - 12,
+                        vx: (4.2 + Math.random() * 1.5) * speedFactor,
+                        vy: (-3.2 - Math.random() * 1.4) * speedFactor,
+                        rot: 0,
+                        vrot: (0.18 + Math.random() * 0.1) * speedFactor,
+                        w: 9,
+                        h: 11
+                    },
+                    {
+                        x: pivotX + 2,
+                        y: anvilY - 2,
+                        vx: (3.2 + Math.random() * 1.2) * speedFactor,
+                        vy: (-1.4 - Math.random() * 0.8) * speedFactor,
+                        rot: 0,
+                        vrot: (-0.15 - Math.random() * 0.08) * speedFactor,
+                        w: 9,
+                        h: 11
+                    }
+                ];
+            }
+
+            function updateFragments() {
+                const H = el.charpyWrapper.clientHeight || 360;
+                const pivotY = H * 0.44;
+                const armLen = Math.min((el.charpyWrapper.clientWidth || 500) * 0.36, H * 0.41);
+                const floorY = pivotY + armLen + 18;
+
+                state.specimenFragments.forEach(f => {
+                    f.vy += 0.28; // gravitasi layar
+                    f.x += f.vx;
+                    f.y += f.vy;
+                    f.rot += f.vrot;
+                    if (f.y > floorY) {
+                        f.y = floorY;
+                        f.vy *= -0.35;
+                        f.vx *= 0.72;
+                        f.vrot *= 0.6;
+                    }
+                });
+            }
+
+            function startTestAnimation() {
+                if (state.phase === 'swing_down' || state.phase === 'swing_up') return;
+
+                // Hitung fisika pengujian terlebih dahulu
+                const result = computeCharpyPhysics();
+                state.lastResult = result;
+                state.resultSaved = false;
+                state.targetBetaDeg = result.betaDeg;
+                state.specimenBroken = false;
+                state.specimenFragments = [];
+                state.dragPointerDeg = 0;
+                state.impactFlash = 0;
+
+                // Kunci tombol selama animasi
+                el.btnRelease.disabled = true;
+                el.btnSave.disabled = true;
+                el.hudBeta.textContent = '--°';
+                setStatus('Menguji...', 'text-amber-400', 'bg-amber-400', true);
+
+                state.phase = 'swing_down';
+                state.animStartTime = performance.now();
+
+                function step(now) {
+                    if (state.phase === 'swing_down') {
+                        const t = Math.min(1, (now - state.animStartTime) / state.animDurationDown);
+                        // Ease-in kuadratik (percepatan gravitasi)
+                        const eased = t * t;
+                        state.currentAngleDeg = -state.alphaDeg * (1 - eased);
+
+                        if (t >= 1) {
+                            state.currentAngleDeg = 0;
+                            state.impactFlash = 1.0;
+                            if (!result.notBroken) {
+                                state.specimenBroken = true;
+                                spawnFragments(result);
+                            }
+                            state.phase = 'swing_up';
+                            state.animStartTime = now;
+                        }
+                    } else if (state.phase === 'swing_up') {
+                        const t = Math.min(1, (now - state.animStartTime) / state.animDurationUp);
+                        // Ease-out kuadratik (perlambatan gravitasi naik)
+                        const eased = 1 - (1 - t) * (1 - t);
+                        state.currentAngleDeg = state.targetBetaDeg * eased;
+                        state.dragPointerDeg = Math.max(state.dragPointerDeg, state.currentAngleDeg);
+
+                        if (state.impactFlash > 0) {
+                            state.impactFlash = Math.max(0, state.impactFlash - 0.08);
+                        }
+                        if (state.specimenBroken) {
+                            updateFragments();
+                        }
+
+                        if (t >= 1) {
+                            state.currentAngleDeg = state.targetBetaDeg;
+                            state.dragPointerDeg = state.targetBetaDeg;
+                            state.phase = 'done';
+                            finishTestAnimation(result);
+                            drawCharpyScene();
+                            return;
+                        }
+                    }
+
+                    drawCharpyScene();
+                    state.rafId = requestAnimationFrame(step);
+                }
+
+                state.rafId = requestAnimationFrame(step);
+            }
+
+            function finishTestAnimation(result) {
+                // Tampilkan hasil perhitungan
+                el.resE1.textContent = `${result.E1.toFixed(1)} J`;
+                el.resE2.textContent = `${result.E2.toFixed(1)} J`;
+                el.resE.textContent = `${result.E.toFixed(1)} J`;
+                el.resHI.textContent = `${result.HI.toFixed(3)} J/mm²`;
+                el.resBeta.textContent = `${result.betaDeg.toFixed(1)} °`;
+                el.hudBeta.textContent = `${result.betaDeg.toFixed(1)}°`;
+
+                const badgeStyles = {
+                    'Getas': 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
+                    'Transisi': 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+                    'Ulet': 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+                    'Tidak Patah': 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                };
+                el.fractureBadge.textContent = result.fractureType;
+                el.fractureBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold ${badgeStyles[result.fractureType] || 'bg-slate-700 text-slate-300'}`;
+
+                drawFractureSurface(result);
+                setStatus('Selesai Diuji', 'text-emerald-400', 'bg-emerald-400', false);
+                el.btnSave.disabled = false;
+            }
+
+            function resetSimulation() {
+                if (state.rafId) {
+                    cancelAnimationFrame(state.rafId);
+                    state.rafId = null;
+                }
+                state.phase = 'ready';
+                state.currentAngleDeg = -state.alphaDeg;
+                state.targetBetaDeg = 0;
+                state.dragPointerDeg = 0;
+                state.specimenBroken = false;
+                state.specimenFragments = [];
+                state.impactFlash = 0;
+                state.lastResult = null;
+                state.resultSaved = false;
+
+                el.btnRelease.disabled = false;
+                el.btnSave.disabled = true;
+                el.hudAlpha.textContent = `${state.alphaDeg}°`;
+                el.hudBeta.textContent = '--°';
+
+                el.resE1.textContent = '-- J';
+                el.resE2.textContent = '-- J';
+                el.resE.textContent = '-- J';
+                el.resHI.textContent = '-- J/mm²';
+                el.resBeta.textContent = '-- °';
+                el.fractureBadge.textContent = 'Menunggu Uji';
+                el.fractureBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700 text-slate-300';
+
+                setStatus('Siap Diuji', 'text-sky-400', 'bg-sky-400', true);
+                drawFractureSurface(null);
+                drawCharpyScene();
+            }
+
+            // =========================================================================
+            // 8. GRAFIK INTERAKTIF DBTT (CHART.JS)
+            // =========================================================================
+            let dbttChartInstance = null;
+
+            function buildTheoreticalDataset(materialId) {
+                const mat = MATERIALS[materialId];
+                const pts = [];
+                const areaScale = state.area / 80;
+                for (let t = -100; t <= 100; t += 10) {
+                    pts.push({
+                        x: t,
+                        y: Number((getTheoreticalEnergy(materialId, t) * areaScale).toFixed(2))
+                    });
+                }
+                return {
+                    label: `Referensi Teoritis (${mat.shortName})`,
+                    data: pts,
+                    borderColor: mat.color,
+                    backgroundColor: 'transparent',
+                    borderDash: [6, 4],
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    tension: 0.35,
+                    showLine: true
+                };
+            }
+
+            function getChartDatasets() {
+                const datasets = [];
+
+                if (el.toggleTheoretical.checked) {
+                    datasets.push(buildTheoreticalDataset(state.materialId));
+                }
+
+                // Kelompokkan titik data riwayat berdasarkan material
+                Object.values(MATERIALS).forEach(mat => {
+                    const matPoints = state.history
+                        .filter(h => h.materialId === mat.id)
+                        .map(h => ({ x: h.temp, y: Number(h.E.toFixed(2)) }))
+                        .sort((a, b) => a.x - b.x);
+
+                    if (matPoints.length > 0) {
+                        datasets.push({
+                            label: `Data Uji: ${mat.shortName}`,
+                            data: matPoints,
+                            borderColor: mat.color,
+                            backgroundColor: mat.color,
+                            pointRadius: 5.5,
+                            pointHoverRadius: 7.5,
+                            pointBorderColor: '#0f172a',
+                            pointBorderWidth: 1.5,
+                            borderWidth: 2.2,
+                            tension: 0.25,
+                            showLine: true
+                        });
+                    }
+                });
+
+                return datasets;
+            }
+
+            function initChart() {
+                dbttChartInstance = new Chart(el.dbttChart, {
+                    type: 'scatter',
+                    data: {
+                        datasets: getChartDatasets()
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: {
+                            mode: 'nearest',
+                            intersect: false
+                        },
+                        plugins: {
+                            legend: {
+                                labels: {
+                                    color: '#cbd5e1',
+                                    font: { family: 'Inter', size: 11 },
+                                    usePointStyle: true,
+                                    boxWidth: 8
+                                }
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                                titleColor: '#f8fafc',
+                                bodyColor: '#cbd5e1',
+                                borderColor: '#334155',
+                                borderWidth: 1,
+                                callbacks: {
+                                    label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y} J pada ${ctx.parsed.x}°C`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                type: 'linear',
+                                min: -100,
+                                max: 100,
+                                title: {
+                                    display: true,
+                                    text: 'Suhu Pengujian (°C)',
+                                    color: '#94a3b8',
+                                    font: { family: 'Inter', size: 11, weight: '600' }
+                                },
+                                ticks: { color: '#94a3b8', stepSize: 25 },
+                                grid: { color: 'rgba(51, 65, 85, 0.4)' }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                suggestedMax: 200,
+                                title: {
+                                    display: true,
+                                    text: 'Energi Serap (Joule)',
+                                    color: '#94a3b8',
+                                    font: { family: 'Inter', size: 11, weight: '600' }
+                                },
+                                ticks: { color: '#94a3b8' },
+                                grid: { color: 'rgba(51, 65, 85, 0.4)' }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function updateChart() {
+                if (!dbttChartInstance) return;
+                dbttChartInstance.data.datasets = getChartDatasets();
+                dbttChartInstance.update();
+            }
+
+            // =========================================================================
+            // 9. TABEL RIWAYAT PENGUJIAN
+            // =========================================================================
+            function renderHistoryTable() {
+                const count = state.history.length;
+                el.historyCount.textContent = `${count} data tersimpan`;
+                el.btnExportCSV.disabled = count === 0;
+                el.btnClearData.disabled = count === 0;
+
+                if (count === 0) {
+                    el.historyTableBody.innerHTML = `
+                        <tr id="emptyRow">
+                            <td colspan="9" class="py-8 text-center text-slate-500 font-sans">
+                                Belum ada data pengujian. Jalankan simulasi lalu klik <strong>"Simpan ke Tabel Data"</strong>.
+                            </td>
+                        </tr>`;
+                    return;
+                }
+
+                const badgeCls = {
+                    'Getas': 'bg-sky-500/20 text-sky-300',
+                    'Transisi': 'bg-amber-500/20 text-amber-300',
+                    'Ulet': 'bg-emerald-500/20 text-emerald-300',
+                    'Tidak Patah': 'bg-rose-500/20 text-rose-300'
+                };
+
+                el.historyTableBody.innerHTML = state.history.map((item, idx) => {
+                    const praktikanLabel = item.studentName
+                        ? `${item.studentName}${item.studentNim ? ' (' + item.studentNim + ')' : ''}`
+                        : 'Anonim';
+                    return `
+                    <tr class="hover:bg-slate-700/30 transition">
+                        <td class="py-2 px-2.5 text-slate-400">${idx + 1}</td>
+                        <td class="py-2 px-2.5 font-sans text-[11px] text-slate-300 max-w-[130px] truncate" title="${praktikanLabel}">${praktikanLabel}</td>
+                        <td class="py-2 px-2.5 font-sans font-medium text-slate-200">${item.shortName}</td>
+                        <td class="py-2 px-2.5 text-right">${item.temp > 0 ? '+' + item.temp : item.temp}</td>
+                        <td class="py-2 px-2.5 text-right text-amber-300">${item.betaDeg.toFixed(1)}</td>
+                        <td class="py-2 px-2.5 text-right text-sky-300 font-semibold">${item.E.toFixed(1)}</td>
+                        <td class="py-2 px-2.5 text-right text-orange-300">${item.HI.toFixed(3)}</td>
+                        <td class="py-2 px-2.5 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-sans font-bold ${badgeCls[item.fractureType] || ''}">${item.fractureType}</span>
+                        </td>
+                        <td class="no-print py-2 px-2 text-center">
+                            <button type="button" data-delete-idx="${idx}" class="delete-row-btn text-slate-500 hover:text-rose-400 transition p-1 rounded" title="Hapus baris">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('');
+            }
+
+            // =========================================================================
+            // 10. EVENT LISTENERS & INTERAKSI PENGGUNA
+            // =========================================================================
+            function syncMachineParamLabels() {
+                state.mass = Math.max(5, Math.min(50, Number(el.paramMass.value) || 20));
+                state.length = Math.max(0.4, Math.min(1.5, Number(el.paramLength.value) || 0.8));
+                state.alphaDeg = Math.max(90, Math.min(160, Number(el.paramAlpha.value) || 140));
+                state.area = Math.max(20, Math.min(150, Number(el.paramArea.value) || 80));
+                el.hudAlpha.textContent = `${state.alphaDeg}°`;
+                if (state.phase === 'ready') {
+                    state.currentAngleDeg = -state.alphaDeg;
+                    drawCharpyScene();
+                }
+            }
+
+            el.materialSelect.addEventListener('change', (e) => {
+                state.materialId = e.target.value;
+                el.materialDesc.textContent = MATERIALS[state.materialId].desc;
+                resetSimulation();
+                updateChart();
+            });
+
+            el.tempSlider.addEventListener('input', (e) => {
+                state.temp = Number(e.target.value);
+                const sign = state.temp > 0 ? '+' : '';
+                el.tempDisplay.textContent = `${sign}${state.temp}°C`;
+                if (state.temp <= -20) {
+                    el.tempDisplay.className = 'font-mono text-sm font-bold px-2.5 py-0.5 rounded-lg bg-slate-900 border border-sky-500/40 text-sky-400';
+                } else if (state.temp >= 50) {
+                    el.tempDisplay.className = 'font-mono text-sm font-bold px-2.5 py-0.5 rounded-lg bg-slate-900 border border-orange-500/40 text-orange-400';
+                } else {
+                    el.tempDisplay.className = 'font-mono text-sm font-bold px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-emerald-400';
+                }
+                if (state.phase === 'done') {
+                    resetSimulation();
+                } else {
+                    drawCharpyScene();
+                }
+            });
+
+            el.lockParams.addEventListener('change', (e) => {
+                const locked = e.target.checked;
+                document.querySelectorAll('.machine-param').forEach(inp => {
+                    inp.disabled = locked;
+                });
+                if (locked) {
+                    el.paramMass.value = 20;
+                    el.paramLength.value = 0.8;
+                    el.paramAlpha.value = 140;
+                    el.paramArea.value = 80;
+                    syncMachineParamLabels();
+                    resetSimulation();
+                    updateChart();
+                    showToast('Parameter mesin dikembalikan ke standar ASTM E23.', 'info');
+                }
+            });
+
+            [el.paramMass, el.paramLength, el.paramAlpha, el.paramArea].forEach(inp => {
+                inp.addEventListener('change', () => {
+                    syncMachineParamLabels();
+                    resetSimulation();
+                    updateChart();
+                });
+            });
+
+            el.btnRelease.addEventListener('click', startTestAnimation);
+            el.btnReset.addEventListener('click', resetSimulation);
+            el.toggleTheoretical.addEventListener('change', updateChart);
+
+            // Tombol Simpan ke Tabel Data
+            el.btnSave.addEventListener('click', () => {
+                if (!state.lastResult || state.resultSaved) return;
+
+                if (!state.student.nama.trim() || !state.student.nim.trim()) {
+                    showToast('Pengingat: Lengkapi Nama & NIM mahasiswa pada panel Identitas agar tercatat di laporan.', 'warning');
+                }
+
+                state.history.push({
+                    ...state.lastResult,
+                    studentName: state.student.nama.trim() || 'Anonim',
+                    studentNim: state.student.nim.trim() || '-'
+                });
+                state.resultSaved = true;
+                el.btnSave.disabled = true;
+                saveToStorage();
+                renderHistoryTable();
+                updateChart();
+                showToast('Hasil uji berhasil disimpan ke tabel & grafik.', 'success');
+            });
+
+            // Input Identitas Mahasiswa & Catatan Analisis (Auto-save)
+            [
+                [el.inputNama, 'nama'],
+                [el.inputNim, 'nim'],
+                [el.inputKelompok, 'kelompok'],
+                [el.inputDosen, 'dosen'],
+                [el.inputTanggal, 'tanggal']
+            ].forEach(([inputEl, key]) => {
+                inputEl.addEventListener('input', (e) => {
+                    state.student[key] = e.target.value;
+                    updateStudentBadge();
+                    saveToStorage();
+                });
+            });
+
+            el.studentNotes.addEventListener('input', (e) => {
+                state.notes = e.target.value;
+                saveToStorage();
+            });
+
+            // Hapus Baris Individual pada Tabel Riwayat
+            el.historyTableBody.addEventListener('click', (e) => {
+                const btn = e.target.closest('.delete-row-btn');
+                if (!btn) return;
+                const idx = Number(btn.getAttribute('data-delete-idx'));
+                if (!Number.isNaN(idx) && idx >= 0 && idx < state.history.length) {
+                    state.history.splice(idx, 1);
+                    saveToStorage();
+                    renderHistoryTable();
+                    updateChart();
+                    showToast('Satu baris data pengujian telah dihapus.', 'info');
+                }
+            });
+
+            // Tombol Preset Suhu Cepat
+            document.querySelectorAll('.temp-preset-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const t = Number(btn.getAttribute('data-temp'));
+                    el.tempSlider.value = t;
+                    el.tempSlider.dispatchEvent(new Event('input'));
+                });
+            });
+
+            // Tombol Cetak Laporan (PDF)
+            el.btnPrintReport.addEventListener('click', () => {
+                if (!state.student.nama.trim() || !state.student.nim.trim()) {
+                    showToast('Silakan isi Nama & NIM terlebih dahulu agar tercetak di kop laporan.', 'warning');
+                }
+                syncPrintFields();
+                window.print();
+            });
+
+            // Ekspor CSV
+            el.btnExportCSV.addEventListener('click', () => {
+                if (state.history.length === 0) return;
+
+                const metaRows = [
+                    ['LAPORAN PRAKTIKUM UJI IMPAK CHARPY (ASTM E23)'],
+                    ['Nama Mahasiswa', `"${state.student.nama.trim() || '-'}"`],
+                    ['NIM', `"${state.student.nim.trim() || '-'}"`],
+                    ['Kelas / Kelompok', `"${state.student.kelompok.trim() || '-'}"`],
+                    ['Tanggal Praktikum', `"${state.student.tanggal || '-'}"`],
+                    ['Asisten / Dosen Pengampu', `"${state.student.dosen.trim() || '-'}"`],
+                    []
+                ].map(r => r.join(','));
+
+                const header = ['No', 'Praktikan', 'NIM', 'Material', 'Suhu (°C)', 'Sudut Beta (°)', 'Energi Awal E1 (J)', 'Energi Akhir E2 (J)', 'Energi Serap E (J)', 'Harga Impak (J/mm2)', 'Jenis Patahan'];
+                const rows = state.history.map((h, i) => [
+                    i + 1,
+                    `"${h.studentName || 'Anonim'}"`,
+                    `"${h.studentNim || '-'}"`,
+                    `"${h.materialName}"`,
+                    h.temp,
+                    h.betaDeg.toFixed(2),
+                    h.E1.toFixed(2),
+                    h.E2.toFixed(2),
+                    h.E.toFixed(2),
+                    h.HI.toFixed(4),
+                    h.fractureType
+                ].join(','));
+
+                const notesSection = [
+                    '',
+                    'CATATAN ANALISIS & KESIMPULAN MAHASISWA',
+                    `"${(state.notes || '-').replace(/"/g, '""')}"`
+                ];
+
+                const csvContent = '\uFEFF' + [...metaRows, header.join(','), ...rows, ...notesSection].join('\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                const nimSlug = state.student.nim.trim() ? `_${state.student.nim.trim()}` : '';
+                a.download = `laporan_uji_charpy${nimSlug}_${new Date().toISOString().slice(0, 10)}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('File CSV laporan praktikum berhasil diunduh.', 'success');
+            });
+
+            // Hapus Data
+            el.btnClearData.addEventListener('click', () => {
+                state.history = [];
+                saveToStorage();
+                renderHistoryTable();
+                updateChart();
+                showToast('Seluruh riwayat pengujian telah dihapus.', 'warning');
+            });
+
+            // Responsif saat ukuran jendela berubah
+            window.addEventListener('resize', resizeCharpyCanvas);
+
+            // =========================================================================
+            // 11. INISIALISASI AWAL
+            // =========================================================================
+            window.addEventListener('load', () => {
+                loadFromStorage();
+                syncMachineParamLabels();
+                renderHistoryTable();
+                initChart();
+                resizeCharpyCanvas();
+                drawFractureSurface(null);
+            });
+        })();
+    </script>
+</body>
+</html>
